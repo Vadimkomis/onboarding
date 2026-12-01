@@ -265,7 +265,8 @@ private fun OnboardingSurface(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 18.dp),
+                .padding(horizontal = if (compact) 16.dp else 20.dp)
+                .padding(top = if (compact) 8.dp else 18.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
             content = content,
         )

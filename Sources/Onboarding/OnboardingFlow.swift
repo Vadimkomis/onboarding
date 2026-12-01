@@ -102,7 +102,8 @@ public struct OnboardingFlow: View {
                 controls
             }
             .padding(.horizontal, backTitle == nil ? 20 : 16)
-            .padding(.vertical, 18)
+            .padding(.top, backTitle == nil ? 18 : 8)
+            .padding(.bottom, 18)
         }
         .onAppear {
             OnboardingMediaPreloader.preload(pages.map(\.media))
