@@ -34,6 +34,24 @@ final class OnboardingSnapshotTests: XCTestCase {
         assertViewSnapshot(of: view, named: "single-page-complete")
     }
 
+    func testCustomPageOpensAtRequestedStep() {
+        let view = OnboardingFlow(
+            pageIDs: ["first", "second"],
+            initialPage: 1,
+            remainingSteps: 1,
+            backTitle: "Back",
+            theme: snapshotTheme,
+            onComplete: {}
+        ) { index, _ in
+            Text("Custom page \(index + 1)")
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: 390, height: 844)
+
+        assertViewSnapshot(of: view, named: "custom-page")
+    }
+
     func testOnboardingGateCompletedContent() {
         let storageKey = "snapshot.onboarding.completed"
         UserDefaults.standard.set(true, forKey: storageKey)

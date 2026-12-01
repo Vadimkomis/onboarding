@@ -313,7 +313,7 @@ Then add the dependency to the app module:
 
 ```kotlin
 dependencies {
-    implementation("com.github.Vadimkomis:onboarding:1.2.0")
+    implementation("com.github.Vadimkomis:onboarding:1.3.0")
 }
 ```
 
@@ -324,10 +324,10 @@ To use an unreleased checkout, publish it to your local Maven repository:
 ```sh
 git clone https://github.com/Vadimkomis/onboarding.git
 cd onboarding
-./gradlew -PVERSION_NAME=1.2.0-local :onboarding-android:publishToMavenLocal
+./gradlew -PVERSION_NAME=1.3.0-local :onboarding-android:publishToMavenLocal
 ```
 
-Add `mavenLocal()` to the consuming app's repositories and depend on `com.vadimkomis:onboarding:1.2.0-local`. Pass the same version to publication and dependency resolution.
+Add `mavenLocal()` to the consuming app's repositories and depend on `com.vadimkomis:onboarding:1.3.0-local`. Pass the same version to publication and dependency resolution.
 
 A module developed inside this source checkout can depend on the Gradle project directly:
 
@@ -439,3 +439,12 @@ Apps that use `http` or `https` video URIs must declare `android.permission.INTE
 ## License
 
 Onboarding is available under the MIT license. See [LICENSE](LICENSE) for details.
+
+## Custom pages
+
+Use the `OnboardingFlow` overload with `pageIDs` (Swift) or `pageIds` (Kotlin)
+to render your own SwiftUI or Compose content. The closure receives the zero-based
+page index and whether the page is active. Start on a later page with `initialPage`
+and count an app-owned follow-up screen in the progress rail with `remainingSteps`.
+This overload has Back and Continue controls, with no Skip action. Android apps can
+connect system Back with the optional `backHandler` slot.

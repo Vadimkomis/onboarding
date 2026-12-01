@@ -89,6 +89,32 @@ private fun OnboardingGateCompletedContentSnapshot() {
     }
 }
 
+
+@PreviewTest
+@Preview(
+    name = "custom-page",
+    device = snapshotDevice,
+    locale = snapshotLocale,
+    fontScale = 1f,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+    showBackground = true,
+)
+@Composable
+private fun OnboardingFlowCustomPageSnapshot() {
+    OnboardingFlow(
+        pageIds = listOf("first", "second"),
+        initialPage = 1,
+        remainingSteps = 1,
+        backTitle = "Back",
+        theme = snapshotTheme,
+        onComplete = {},
+    ) { index, _ ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Custom page ${index + 1}", color = Color.White)
+        }
+    }
+}
+
 private const val snapshotDevice = "spec:width=390dp,height=844dp,dpi=480"
 private const val snapshotLocale = "en-rUS"
 

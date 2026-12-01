@@ -86,6 +86,17 @@ final class OnboardingFlowTests: XCTestCase {
         XCTAssertEqual(flow.currentProgressAccessibilityLabel, "0/0")
     }
 
+    func testCustomProgressIncludesAppOwnedStepsAndClampsTheInitialIndex() {
+        let flow = OnboardingFlow(
+            pageIDs: ["first", "second"],
+            initialPage: 10,
+            remainingSteps: 1,
+            onComplete: {}
+        ) { _, _ in EmptyView() }
+
+        XCTAssertEqual(flow.currentProgressAccessibilityLabel, "Page 2 of 3")
+    }
+
     private func makePages(count: Int) -> [OnboardingPage] {
         (0..<count).map { index in
             OnboardingPage(

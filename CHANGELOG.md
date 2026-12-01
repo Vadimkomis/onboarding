@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-01
+
+### Added
+
+- Custom SwiftUI and Compose pages with a progress rail, back navigation, and a configurable starting page.
+
 ## [1.2.0] - 2026-11-13
 
 ### Added
