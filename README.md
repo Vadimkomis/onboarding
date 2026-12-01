@@ -313,7 +313,7 @@ Then add the dependency to the app module:
 
 ```kotlin
 dependencies {
-    implementation("com.github.Vadimkomis:onboarding:1.2.0")
+    implementation("com.github.Vadimkomis:onboarding:1.3.0")
 }
 ```
 
@@ -324,10 +324,10 @@ To use an unreleased checkout, publish it to your local Maven repository:
 ```sh
 git clone https://github.com/Vadimkomis/onboarding.git
 cd onboarding
-./gradlew -PVERSION_NAME=1.2.0-local :onboarding-android:publishToMavenLocal
+./gradlew -PVERSION_NAME=1.3.0-local :onboarding-android:publishToMavenLocal
 ```
 
-Add `mavenLocal()` to the consuming app's repositories and depend on `com.vadimkomis:onboarding:1.2.0-local`. Pass the same version to publication and dependency resolution.
+Add `mavenLocal()` to the consuming app's repositories and depend on `com.vadimkomis:onboarding:1.3.0-local`. Pass the same version to publication and dependency resolution.
 
 A module developed inside this source checkout can depend on the Gradle project directly:
 

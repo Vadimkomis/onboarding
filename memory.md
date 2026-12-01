@@ -18,6 +18,6 @@ Made the Android library usable by apps on Kotlin 2.1 and Compose 1.8, added app
 
 Set the Android library version and changelog heading for the 1.2.0 release.
 
-## custom-onboarding-content
+## [PR #3](https://github.com/Vadimkomis/onboarding/pull/3) — Release 1.3.0
 
-Apps can supply custom pages while the library handles progress and navigation on both platforms.
+Apps can supply custom onboarding pages on both platforms while the library handles progress and navigation.
