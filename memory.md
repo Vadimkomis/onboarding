@@ -17,3 +17,7 @@ Made the Android library usable by apps on Kotlin 2.1 and Compose 1.8, added app
 ## main — Release 1.2.0
 
 Set the Android library version and changelog heading for the 1.2.0 release.
+
+## custom-onboarding-content
+
+Apps can supply custom pages while the library handles progress and navigation on both platforms.

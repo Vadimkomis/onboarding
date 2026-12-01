@@ -53,6 +53,11 @@
 - Description: Validates the visual onboarding page layout where media is displayed directly in a tall portrait viewport instead of inside an additional container, while media is prepared early, videos have a first-frame poster, and title/subtitle text remains visible.
 - Notes: The existing snapshots cover system-image pages and text layout. Direct image/video preload, poster, playback lifecycle, and cleanup coverage is still required before this eval can pass.
 
+- Name: Custom pages support returning to a later step
+- Status: passing
+- Description: Paired screenshots cover app-rendered content, the Back control, and the progress rail when starting on the second page.
+- Notes: Covered by `testCustomPageOpensAtRequestedStep` on iOS and `OnboardingFlowCustomPageSnapshot` on Android. State and device tests cover Back, Continue, and completion.
+
 ## Android
 
 - Name: Android quick start avoids generated BuildConfig

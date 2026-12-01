@@ -154,3 +154,13 @@ Feature: Android onboarding support
     When an app adds the JitPack repository and the com.github.Vadimkomis:onboarding coordinate
     Then Gradle resolves the Android library without a local Maven publication
     And the status is "in-progress"
+
+Feature: Custom onboarding pages
+
+  Scenario: Present a custom page inside the onboarding flow
+    Given an app supplies page IDs and its own page content
+    When a user enters or returns to the flow
+    Then the flow opens on the requested page and announces progress through the remaining steps
+    And the user can swipe or use the navigation controls while the app renders the active page
+    And completion hands control back to the app
+    And the status is "completed"

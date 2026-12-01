@@ -1,5 +1,6 @@
 package com.vadimkomis.onboarding
 
+import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -40,6 +41,31 @@ class OnboardingFlowTest {
         composeRule.onNodeWithText("Done").assertIsDisplayed().performClick().performClick()
 
         composeRule.runOnIdle { assertEquals(1, completionCount) }
+    }
+
+    @Test
+    fun customContentFollowsBackAndContinueFromTheRequestedPage() {
+        var completions = 0
+        composeRule.setContent {
+            OnboardingFlow(
+                pageIds = listOf("first", "second"),
+                initialPage = 1,
+                remainingSteps = 1,
+                onComplete = { completions += 1 },
+            ) { index, active ->
+                if (active) Text("Active page ${index + 1}")
+            }
+        }
+
+        composeRule.onNodeWithText("Active page 2").assertIsDisplayed()
+        composeRule.onNodeWithTag(OnboardingTestTags.progress).assertContentDescriptionEquals("Page 2 of 3")
+        composeRule.onNode(hasContentDescription("Back")).performClick()
+        composeRule.onNodeWithText("Active page 1").assertIsDisplayed()
+        composeRule.onNode(hasContentDescription("Back")).assertDoesNotExist()
+        composeRule.onNodeWithTag(OnboardingTestTags.skipButton).assertDoesNotExist()
+        composeRule.onNodeWithText("Continue").performClick()
+        composeRule.onNodeWithText("Get Started").performClick().performClick()
+        composeRule.runOnIdle { assertEquals(1, completions) }
     }
 
     @Test

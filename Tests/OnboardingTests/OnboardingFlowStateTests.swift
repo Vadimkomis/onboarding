@@ -46,4 +46,18 @@ final class OnboardingFlowStateTests: XCTestCase {
         XCTAssertFalse(state.advance())
         XCTAssertEqual(state.selectedIndex, 2)
     }
+
+    func testBackStopsOnFirstPageAndCompletionIsAvailableOnceOnLastPage() {
+        var state = OnboardingFlowState(pageCount: 2, selectedIndex: 1)
+
+        state.goBack()
+        state.goBack()
+        XCTAssertEqual(state.selectedIndex, 0)
+        XCTAssertFalse(state.requestCompletion())
+
+        state.advance()
+        XCTAssertEqual(state.selectedIndex, 1)
+        XCTAssertTrue(state.requestCompletion())
+        XCTAssertFalse(state.requestCompletion())
+    }
 }

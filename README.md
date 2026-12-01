@@ -439,3 +439,12 @@ Apps that use `http` or `https` video URIs must declare `android.permission.INTE
 ## License
 
 Onboarding is available under the MIT license. See [LICENSE](LICENSE) for details.
+
+## Custom pages
+
+Use the `OnboardingFlow` overload with `pageIDs` (Swift) or `pageIds` (Kotlin)
+to render your own SwiftUI or Compose content. The closure receives the zero-based
+page index and whether the page is active. Start on a later page with `initialPage`
+and count an app-owned follow-up screen in the progress rail with `remainingSteps`.
+This overload has Back and Continue controls, with no Skip action. Android apps can
+connect system Back with the optional `backHandler` slot.

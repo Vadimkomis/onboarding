@@ -3,7 +3,12 @@ import SwiftUI
 import UIKit
 
 public struct OnboardingFlow: View {
+    private let pageIDs: [String]
     private let pages: [OnboardingPage]
+    private let renderCustomPage: ((Int, Bool) -> AnyView)?
+    private let backTitle: String?
+    private let remainingSteps: Int
+    private let initialPage: Int
     private let theme: OnboardingTheme
     private let continueTitle: String
     private let completeTitle: String
@@ -24,7 +29,12 @@ public struct OnboardingFlow: View {
         progressAccessibilityLabel: @escaping (Int, Int) -> String = OnboardingFlow.defaultProgressAccessibilityLabel,
         onComplete: @escaping () -> Void
     ) {
+        pageIDs = pages.map(\.id)
         self.pages = pages
+        renderCustomPage = nil
+        backTitle = nil
+        remainingSteps = 0
+        initialPage = 0
         self.theme = theme
         self.continueTitle = continueTitle
         self.completeTitle = completeTitle
@@ -35,14 +45,44 @@ public struct OnboardingFlow: View {
         _state = State(initialValue: OnboardingFlowState(pageCount: pages.count))
     }
 
+    /// Hosts app-rendered pages with a progress rail and back/continue controls.
+    /// Page indices are zero-based. Remaining steps can represent a follow-up screen owned by the app.
+    public init<Content: View>(
+        pageIDs: [String],
+        initialPage: Int = 0,
+        remainingSteps: Int = 0,
+        backTitle: String = "Back",
+        theme: OnboardingTheme = .standard,
+        continueTitle: String = "Continue",
+        completeTitle: String = "Get Started",
+        progressAccessibilityLabel: @escaping (Int, Int) -> String = OnboardingFlow.defaultProgressAccessibilityLabel,
+        onComplete: @escaping () -> Void,
+        @ViewBuilder pageContent: @escaping (_ index: Int, _ isActive: Bool) -> Content
+    ) {
+        self.pageIDs = pageIDs
+        pages = []
+        renderCustomPage = { index, isActive in AnyView(pageContent(index, isActive)) }
+        self.backTitle = backTitle
+        self.remainingSteps = max(0, remainingSteps)
+        self.initialPage = initialPage
+        self.theme = theme
+        self.continueTitle = continueTitle
+        self.completeTitle = completeTitle
+        skipTitle = ""
+        allowsSkipping = false
+        self.progressAccessibilityLabel = progressAccessibilityLabel
+        self.onComplete = onComplete
+        _state = State(initialValue: OnboardingFlowState(pageCount: pageIDs.count, selectedIndex: initialPage))
+    }
+
     /// English description of the current page, starting at 1, and the page count.
     public static func defaultProgressAccessibilityLabel(_ currentPage: Int, _ pageCount: Int) -> String {
         pageCount == 0 ? "No onboarding pages" : "Page \(currentPage) of \(pageCount)"
     }
 
     var currentProgressAccessibilityLabel: String {
-        let currentPage = pages.isEmpty ? 0 : state.selectedIndex + 1
-        return progressAccessibilityLabel(currentPage, pages.count)
+        let currentPage = min(state.selectedIndex + 1, pageIDs.count)
+        return progressAccessibilityLabel(currentPage, stepCount)
     }
 
     public var body: some View {
@@ -51,50 +91,94 @@ public struct OnboardingFlow: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 20) {
-                progressIndicator
+                if let backTitle {
+                    linearNavigation(backTitle: backTitle)
+                } else {
+                    progressIndicator
+                }
 
                 pageContent
 
                 controls
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, backTitle == nil ? 20 : 16)
             .padding(.vertical, 18)
         }
         .onAppear {
             OnboardingMediaPreloader.preload(pages.map(\.media))
         }
+        .onChange(of: pageIDs) {
+            guard renderCustomPage != nil else { return }
+            state = OnboardingFlowState(pageCount: pageIDs.count, selectedIndex: initialPage)
+        }
     }
 
     @ViewBuilder
     private var pageContent: some View {
-        #if os(iOS)
-        TabView(selection: $state.selectedIndex) {
-            ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
-                OnboardingPageView(
-                    page: page,
-                    theme: theme,
-                    isActive: index == state.selectedIndex
-                )
-                    .tag(index)
-            }
-        }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        #else
-        if pages.indices.contains(state.selectedIndex) {
-            OnboardingPageView(
-                page: pages[state.selectedIndex],
-                theme: theme,
-                isActive: true
-            )
-        } else {
+        if pageIDs.isEmpty, backTitle != nil {
             Spacer()
+        } else {
+            #if os(iOS)
+            TabView(selection: $state.selectedIndex) {
+                ForEach(pageIDs.indices, id: \.self) { index in
+                    renderPage(index, index == state.selectedIndex)
+                        .id(pageIDs[index])
+                        .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            #else
+            if pageIDs.indices.contains(state.selectedIndex) {
+                renderPage(state.selectedIndex, true).id(pageIDs[state.selectedIndex])
+            } else {
+                Spacer()
+            }
+            #endif
         }
-        #endif
+    }
+
+    @ViewBuilder
+    private func renderPage(_ index: Int, _ isActive: Bool) -> some View {
+        if let renderCustomPage {
+            renderCustomPage(index, isActive)
+        } else {
+            OnboardingPageView(page: pages[index], theme: theme, isActive: isActive)
+        }
+    }
+
+    private var stepCount: Int {
+        pageIDs.isEmpty ? 0 : pageIDs.count + remainingSteps
+    }
+
+    private func linearNavigation(backTitle: String) -> some View {
+        HStack(spacing: 14) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.24)) { state.goBack() }
+            } label: {
+                Image(systemName: "chevron.backward")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(theme.primaryTextColor)
+                    .frame(width: 36, height: 36)
+                    .background(theme.raisedColor, in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(backTitle)
+            .opacity(state.selectedIndex == 0 ? 0 : 1)
+            .disabled(state.selectedIndex == 0)
+            .accessibilityHidden(state.selectedIndex == 0)
+
+            ProgressView(value: Double(min(state.selectedIndex + 1, pageIDs.count)), total: Double(max(1, stepCount)))
+                .progressViewStyle(OnboardingRailStyle(theme: theme))
+                .accessibilityLabel(currentProgressAccessibilityLabel)
+                .accessibilityValue("")
+        }
     }
 
     private var progressIndicator: some View {
         HStack(spacing: 8) {
-            ForEach(pages.indices, id: \.self) { index in
+            ForEach(pageIDs.indices, id: \.self) { index in
                 Capsule()
                     .fill(index == state.selectedIndex ? theme.accentColor : theme.raisedColor)
                     .frame(width: index == state.selectedIndex ? 30 : 8, height: 8)
@@ -111,7 +195,7 @@ public struct OnboardingFlow: View {
             Button(action: advance) {
                 Text(isLastPage ? completeTitle : continueTitle)
             }
-            .buttonStyle(OnboardingPrimaryButtonStyle(theme: theme))
+            .buttonStyle(OnboardingPrimaryButtonStyle(theme: theme, pill: backTitle != nil))
 
             if allowsSkipping {
                 Button(action: onComplete) {
@@ -133,7 +217,9 @@ public struct OnboardingFlow: View {
 
     private func advance() {
         guard !state.isLastPage else {
-            onComplete()
+            if renderCustomPage == nil || state.requestCompletion() {
+                onComplete()
+            }
             return
         }
 
@@ -474,21 +560,37 @@ private final class OnboardingPlayerView: UIView {
     }
 }
 
-private struct OnboardingPrimaryButtonStyle: ButtonStyle {
+private struct OnboardingRailStyle: ProgressViewStyle {
     let theme: OnboardingTheme
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(theme.raisedColor)
+                Capsule()
+                    .fill(theme.accentColor)
+                    .frame(width: geometry.size.width * (configuration.fractionCompleted ?? 0))
+                    .animation(.easeInOut(duration: 0.24), value: configuration.fractionCompleted)
+            }
+        }
+        .frame(height: 2)
+    }
+}
+
+private struct OnboardingPrimaryButtonStyle: ButtonStyle {
+    let theme: OnboardingTheme
+    let pill: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: pill ? 30 : 14, style: .continuous)
+        return configuration.label
             .font(.headline.weight(.semibold))
             .foregroundColor(theme.buttonTextColor)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
+            .padding(.vertical, pill ? 18 : 16)
             .background(theme.buttonGradient)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(theme.borderColor, lineWidth: 1)
-            )
+            .clipShape(shape)
+            .overlay(shape.stroke(theme.borderColor, lineWidth: 1))
             .opacity(configuration.isPressed ? 0.88 : 1)
             .scaleEffect(configuration.isPressed ? 0.99 : 1)
     }

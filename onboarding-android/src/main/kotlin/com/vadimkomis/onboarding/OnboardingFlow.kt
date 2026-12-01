@@ -2,6 +2,7 @@ package com.vadimkomis.onboarding
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -47,6 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -85,26 +91,102 @@ public fun OnboardingFlow(
         ::defaultOnboardingProgressDescription,
     onComplete: () -> Unit,
 ) {
-    val pagerState = rememberOnboardingPagerState(pages)
-    val completeOnce = rememberCompletionCallback(pages, onComplete)
-    val state = OnboardingFlowState(pages.size, pagerState.currentPage)
-    val coroutineScope = rememberCoroutineScope()
-
     PreloadOnboardingMedia(pages.map(OnboardingPage::media))
-    OnboardingSurface(modifier, theme) {
-        val currentPage = if (pages.isEmpty()) 0 else state.selectedIndex + 1
-        OnboardingProgress(
-            pageCount = pages.size,
-            selectedIndex = state.selectedIndex,
-            description = progressDescription(currentPage, pages.size),
-            theme = theme,
-        )
-        PagePager(pages, pagerState, theme, Modifier.weight(1f))
+    OnboardingLayout(
+        pageIds = pages.map(OnboardingPage::id),
+        modifier = modifier,
+        theme = theme,
+        continueTitle = continueTitle,
+        completeTitle = completeTitle,
+        skipTitle = skipTitle,
+        allowsSkipping = allowsSkipping,
+        progressDescription = progressDescription,
+        onComplete = onComplete,
+    ) { index, isActive, pageModifier ->
+        OnboardingPageContent(pages[index], theme, isActive, pageModifier)
+    }
+}
+
+/**
+ * Hosts app-rendered pages with a progress rail and back/continue controls.
+ * Page indices are zero-based. Remaining steps can represent a follow-up screen owned by the app.
+ */
+@Composable
+public fun OnboardingFlow(
+    pageIds: List<String>,
+    modifier: Modifier = Modifier,
+    initialPage: Int = 0,
+    remainingSteps: Int = 0,
+    backTitle: String = "Back",
+    theme: OnboardingTheme = OnboardingTheme.standard,
+    continueTitle: String = "Continue",
+    completeTitle: String = "Get Started",
+    progressDescription: (currentPage: Int, pageCount: Int) -> String =
+        ::defaultOnboardingProgressDescription,
+    onComplete: () -> Unit,
+    backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> },
+    pageContent: @Composable (index: Int, isActive: Boolean) -> Unit,
+) {
+    OnboardingLayout(
+        pageIds = pageIds,
+        modifier = modifier,
+        initialPage = initialPage,
+        remainingSteps = remainingSteps.coerceAtLeast(0),
+        backTitle = backTitle,
+        theme = theme,
+        continueTitle = continueTitle,
+        completeTitle = completeTitle,
+        progressDescription = progressDescription,
+        onComplete = onComplete,
+        backHandler = backHandler,
+    ) { index, isActive, pageModifier ->
+        Box(pageModifier.fillMaxSize()) { pageContent(index, isActive) }
+    }
+}
+
+@Composable
+private fun OnboardingLayout(
+    pageIds: List<String>,
+    modifier: Modifier,
+    theme: OnboardingTheme,
+    continueTitle: String,
+    completeTitle: String,
+    progressDescription: (Int, Int) -> String,
+    onComplete: () -> Unit,
+    initialPage: Int = 0,
+    remainingSteps: Int = 0,
+    backTitle: String? = null,
+    skipTitle: String = "",
+    allowsSkipping: Boolean = false,
+    backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
+    pageContent: @Composable (Int, Boolean, Modifier) -> Unit,
+) {
+    val pagerState = rememberOnboardingPagerState(pageIds, initialPage)
+    val completeOnce = rememberCompletionCallback(pageIds, onComplete)
+    val state = OnboardingFlowState(pageIds.size, pagerState.currentPage)
+    val coroutineScope = rememberCoroutineScope()
+    val goBack: () -> Unit = {
+        coroutineScope.launch {
+            if (pagerState.currentPage > 0) pagerState.animateScrollToPage(pagerState.currentPage - 1)
+        }
+    }
+    backHandler(state.selectedIndex > 0, goBack)
+    OnboardingSurface(modifier, theme, compact = backTitle != null) {
+        val currentPage = if (pageIds.isEmpty()) 0 else state.selectedIndex + 1
+        val stepCount = if (pageIds.isEmpty()) 0 else pageIds.size + remainingSteps
+        val description = progressDescription(currentPage, stepCount)
+        if (backTitle != null) {
+            LinearNavigation(currentPage, stepCount, description, backTitle, theme, goBack)
+        } else {
+            OnboardingProgress(pageIds.size, state.selectedIndex, description, theme)
+        }
+        PagePager(pageIds, pagerState, Modifier.weight(1f), pageContent)
         OnboardingControls(
             primaryTitle = if (state.isLastPage) completeTitle else continueTitle,
             skipTitle = skipTitle,
             showSkip = allowsSkipping && !state.isLastPage,
             theme = theme,
+            pill = backTitle != null,
             onPrimary = {
                 if (state.isLastPage) completeOnce()
                 else coroutineScope.launch {
@@ -117,9 +199,60 @@ public fun OnboardingFlow(
 }
 
 @Composable
+private fun LinearNavigation(
+    currentPage: Int,
+    stepCount: Int,
+    description: String,
+    backTitle: String,
+    theme: OnboardingTheme,
+    onBack: () -> Unit,
+) {
+    val fraction by animateFloatAsState(currentPage.toFloat() / stepCount.coerceAtLeast(1), label = "onboarding progress")
+    Row(
+        modifier = Modifier.fillMaxWidth().height(44.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (currentPage > 1) {
+            OnboardingBackButton(backTitle, theme, onBack)
+        } else {
+            Spacer(Modifier.size(44.dp))
+        }
+        val shape = RoundedCornerShape(percent = 50)
+        Box(
+            Modifier.weight(1f).height(2.dp).clip(shape).background(theme.raisedColor)
+                .semantics { contentDescription = description }.testTag(OnboardingTestTags.progress),
+        ) {
+            Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(theme.accentColor, shape))
+        }
+    }
+}
+
+@Composable
+private fun OnboardingBackButton(title: String, theme: OnboardingTheme, onBack: () -> Unit) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Box(
+        modifier = Modifier.size(44.dp).clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onBack)
+            .semantics { contentDescription = title },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(36.dp).background(theme.raisedColor, CircleShape), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(14.dp)) {
+                val tip = Offset(size.width * if (rtl) 0.7f else 0.3f, size.height / 2)
+                val farX = size.width - tip.x
+                drawLine(theme.primaryTextColor, Offset(farX, size.height * 0.15f), tip, 2.dp.toPx(), StrokeCap.Round)
+                drawLine(theme.primaryTextColor, tip, Offset(farX, size.height * 0.85f), 2.dp.toPx(), StrokeCap.Round)
+            }
+        }
+    }
+}
+
+@Composable
 private fun OnboardingSurface(
     modifier: Modifier,
     theme: OnboardingTheme,
+    compact: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
@@ -132,7 +265,7 @@ private fun OnboardingSurface(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
             content = content,
         )
@@ -140,15 +273,14 @@ private fun OnboardingSurface(
 }
 
 @Composable
-private fun rememberOnboardingPagerState(pages: List<OnboardingPage>): PagerState {
-    val pageIds = pages.map(OnboardingPage::id)
-    var savedPage by rememberSaveable(pageIds) { mutableIntStateOf(0) }
-    val initialPage = savedPage.coerceIn(0, pages.lastIndex.coerceAtLeast(0))
-    val pagerState = rememberPagerState(initialPage = initialPage) { pages.size }
+private fun rememberOnboardingPagerState(pageIds: List<String>, initialPage: Int): PagerState {
+    var savedPage by rememberSaveable(pageIds, initialPage) { mutableIntStateOf(initialPage) }
+    val lastIndex = pageIds.lastIndex.coerceAtLeast(0)
+    val pagerState = rememberPagerState(initialPage = savedPage.coerceIn(0, lastIndex)) { pageIds.size }
 
-    LaunchedEffect(pagerState, pageIds) {
-        val targetPage = savedPage.coerceIn(0, pages.lastIndex.coerceAtLeast(0))
-        if (pages.isNotEmpty() && pagerState.currentPage != targetPage) {
+    LaunchedEffect(pagerState, pageIds, initialPage) {
+        val targetPage = savedPage.coerceIn(0, lastIndex)
+        if (pageIds.isNotEmpty() && pagerState.currentPage != targetPage) {
             pagerState.scrollToPage(targetPage)
         }
         snapshotFlow { pagerState.currentPage }
@@ -160,11 +292,11 @@ private fun rememberOnboardingPagerState(pages: List<OnboardingPage>): PagerStat
 
 @Composable
 private fun rememberCompletionCallback(
-    pages: List<OnboardingPage>,
+    pageIds: List<String>,
     onComplete: () -> Unit,
 ): () -> Unit {
     val latestCallback = rememberUpdatedState(onComplete)
-    val wasInvoked = rememberSaveable(pages.map(OnboardingPage::id)) { mutableStateOf(false) }
+    val wasInvoked = rememberSaveable(pageIds) { mutableStateOf(false) }
     return remember(wasInvoked) {
         {
             wasInvoked.value = invokeCompletionOnce(wasInvoked.value) {
@@ -221,28 +353,21 @@ private fun ProgressSegment(selected: Boolean, theme: OnboardingTheme) {
 
 @Composable
 private fun PagePager(
-    pages: List<OnboardingPage>,
+    pageIds: List<String>,
     pagerState: PagerState,
-    theme: OnboardingTheme,
     modifier: Modifier,
+    pageContent: @Composable (Int, Boolean, Modifier) -> Unit,
 ) {
-    if (pages.isEmpty()) {
+    if (pageIds.isEmpty()) {
         Spacer(modifier = modifier)
         return
     }
     HorizontalPager(
         state = pagerState,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag(OnboardingTestTags.pager),
-        key = { index -> pages[index].id to index },
+        modifier = modifier.fillMaxWidth().testTag(OnboardingTestTags.pager),
+        key = { index -> pageIds[index] to index },
     ) { index ->
-        OnboardingPageContent(
-            page = pages[index],
-            theme = theme,
-            isActive = index == pagerState.currentPage,
-            modifier = Modifier.testTag(OnboardingTestTags.page(index)),
-        )
+        pageContent(index, index == pagerState.currentPage, Modifier.testTag(OnboardingTestTags.page(index)))
     }
 }
 
@@ -328,11 +453,12 @@ private fun OnboardingControls(
     skipTitle: String,
     showSkip: Boolean,
     theme: OnboardingTheme,
+    pill: Boolean,
     onPrimary: () -> Unit,
     onSkip: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OnboardingButton(primaryTitle, theme, onPrimary)
+        OnboardingButton(primaryTitle, theme, pill, onPrimary)
         if (showSkip) {
             OnboardingSkipButton(skipTitle, theme, onSkip)
         }
@@ -343,19 +469,21 @@ private fun OnboardingControls(
 private fun OnboardingButton(
     title: String,
     theme: OnboardingTheme,
+    pill: Boolean,
     onClick: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(if (pill) 30.dp else 14.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(if (isPressed) 0.99f else 1f, label = "button scale")
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = if (pill) 56.dp else 52.dp)
             .scale(scale)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(shape)
             .background(theme.buttonGradient)
-            .border(1.dp, theme.borderColor, RoundedCornerShape(14.dp))
+            .border(1.dp, theme.borderColor, shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
